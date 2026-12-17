@@ -9,6 +9,7 @@ from zodb_pgjsonb.storage import _ddl_dsn
 
 import psycopg
 import pytest
+import threading
 
 
 def _timeout(dsn):
@@ -72,9 +73,14 @@ def test_ddl_path_connects_with_connect_timeout(storage, monkeypatch):
     seen = []
     real_connect = psycopg.connect
     real_lock = storage_module.startup_ddl_lock
+    own_thread = threading.get_ident()
 
     def spy_connect(dsn, *args, **kwargs):
-        seen.append(("connect", dsn))
+        # Only this thread runs the DDL path.  Background threads, such as
+        # the cache warmer of a storage another test left open, connect
+        # through the same patched function (#155).
+        if threading.get_ident() == own_thread:
+            seen.append(("connect", dsn))
         return real_connect(dsn, *args, **kwargs)
 
     def spy_lock(dsn, *args, **kwargs):

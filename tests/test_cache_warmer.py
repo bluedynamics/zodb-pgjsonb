@@ -1,9 +1,16 @@
 """Tests for CacheWarmer — unit + integration tests."""
 
+from psycopg.conninfo import conninfo_to_dict
+from tests.conftest import clean_db
+from tests.conftest import DSN
 from unittest import mock
+from ZODB.utils import p64
 from zodb_pgjsonb.cache_warmer import CacheWarmer
+from zodb_pgjsonb.storage import PGJsonbStorage
 
+import psycopg
 import pytest
+import threading
 
 
 def _mk_shared_cache():
@@ -253,7 +260,7 @@ class TestCacheWarmerWarm:
             return {oid: (b"data-" + oid, p64(50)) for oid in oids}
 
         with (
-            mock.patch("zodb_pgjsonb.cache_warmer.time.sleep") as mock_sleep,
+            mock.patch.object(CacheWarmer, "_pause", return_value=False) as mock_pause,
             mock.patch(
                 "zodb_pgjsonb.cache_warmer.random.uniform",
                 return_value=7.0,
@@ -261,8 +268,8 @@ class TestCacheWarmerWarm:
         ):
             w.warm(loader)
 
-        # First sleep call should be delay + uniform(0, jitter) = 15 + 7 = 22
-        assert mock_sleep.call_args_list[0] == mock.call(22.0)
+        # First wait should be delay + uniform(0, jitter) = 15 + 7 = 22
+        assert mock_pause.call_args_list[0] == mock.call(22.0)
 
     def test_warm_batches_with_pause(self):
         from ZODB.utils import p64
@@ -270,7 +277,7 @@ class TestCacheWarmerWarm:
         from zodb_pgjsonb.storage import SharedLoadCache
 
         # 1100 OIDs at batch_size=500 → 3 batches (500+500+100),
-        # 2 inter-batch sleeps (after batches 1 and 2, not after 3).
+        # 2 inter-batch pauses (after batches 1 and 2, not after 3).
         top = list(range(1, 1101))
         shared = SharedLoadCache(max_mb=64)
         w = CacheWarmer(
@@ -288,13 +295,13 @@ class TestCacheWarmerWarm:
             call_chunks.append(len(oids))
             return {oid: (b"x", p64(50)) for oid in oids}
 
-        with mock.patch("zodb_pgjsonb.cache_warmer.time.sleep") as mock_sleep:
+        with mock.patch.object(CacheWarmer, "_pause", return_value=False) as mock_pause:
             w.warm(loader)
 
         # Three loader calls, sizes 500, 500, 100.
         assert call_chunks == [500, 500, 100]
-        # Exactly two batch_pause sleeps of 0.25 (no trailing).
-        pause_calls = [c for c in mock_sleep.call_args_list if c.args == (0.25,)]
+        # Exactly two batch pauses of 0.25 (no trailing).
+        pause_calls = [c for c in mock_pause.call_args_list if c.args == (0.25,)]
         assert len(pause_calls) == 2
 
     def test_warm_single_batch_no_pause(self):
@@ -315,11 +322,11 @@ class TestCacheWarmerWarm:
         def loader(oids):
             return {oid: (b"x", p64(50)) for oid in oids}
 
-        with mock.patch("zodb_pgjsonb.cache_warmer.time.sleep") as mock_sleep:
+        with mock.patch.object(CacheWarmer, "_pause", return_value=False) as mock_pause:
             w.warm(loader)
 
-        # Single batch → zero batch_pause sleeps.
-        pause_calls = [c for c in mock_sleep.call_args_list if c.args == (0.5,)]
+        # Single batch → zero batch pauses.
+        pause_calls = [c for c in mock_pause.call_args_list if c.args == (0.5,)]
         assert pause_calls == []
 
     def test_warm_no_sleep_when_disabled(self):
@@ -340,12 +347,11 @@ class TestCacheWarmerWarm:
         def loader(oids):
             return {oid: (b"data-" + oid, p64(50)) for oid in oids}
 
-        with mock.patch("zodb_pgjsonb.cache_warmer.time.sleep") as mock_sleep:
+        with mock.patch.object(CacheWarmer, "_pause", return_value=False) as mock_pause:
             w.warm(loader)
 
-        # When both delay and jitter are zero, no initial sleep call.
-        for c in mock_sleep.call_args_list:
-            assert c.args[0] == 0 or c.args == ()
+        # When both delay and jitter are zero, the warm-up never waits.
+        mock_pause.assert_not_called()
 
     def test_warm_empty_stats(self):
         from zodb_pgjsonb.cache_warmer import CacheWarmer
@@ -580,13 +586,13 @@ class TestCacheWarmerSlot:
         )
 
         # Patch psycopg.connect to return our pre-built lock_conn, and
-        # patch sleep so the test doesn't actually wait.
+        # patch the pause so the test doesn't actually wait.
         with (
             mock.patch(
                 "zodb_pgjsonb.cache_warmer.psycopg.connect",
                 return_value=lock_conn,
             ),
-            mock.patch("zodb_pgjsonb.cache_warmer.time.sleep"),
+            mock.patch.object(CacheWarmer, "_pause", return_value=False),
             mock.patch(
                 "zodb_pgjsonb.cache_warmer.random.uniform",
                 return_value=3.0,
@@ -626,7 +632,7 @@ class TestCacheWarmerSlot:
                 "zodb_pgjsonb.cache_warmer.psycopg.connect",
                 return_value=lock_conn,
             ),
-            mock.patch("zodb_pgjsonb.cache_warmer.time.sleep"),
+            mock.patch.object(CacheWarmer, "_pause", return_value=False),
             mock.patch(
                 "zodb_pgjsonb.cache_warmer.random.uniform",
                 return_value=3.0,
@@ -1288,4 +1294,171 @@ class TestWarmerRaceRecovery:
         assert infos, (
             f"expected INFO with loaded count, got: "
             f"{[r.getMessage() for r in caplog.records]}"
+        )
+
+
+class TestCacheWarmerStop:
+    """stop() ends a warm-up wherever it is waiting (#155)."""
+
+    def _warmer(self, **kwargs):
+        kwargs.setdefault("conn", mock.Mock())
+        return CacheWarmer(
+            target_count=10,
+            shared_cache=_mk_shared_cache(),
+            load_current_tid_fn=lambda: 100,
+            **kwargs,
+        )
+
+    def test_stop_ends_the_startup_delay_without_connecting(self):
+        conn = mock.Mock()
+        loader = mock.Mock()
+        w = self._warmer(conn=conn, dsn="dbname=ignored", delay=60, concurrency=2)
+
+        with mock.patch("zodb_pgjsonb.cache_warmer.psycopg.connect") as connect:
+            thread = threading.Thread(target=w.warm, args=(loader,), daemon=True)
+            thread.start()
+            w.stop()
+            thread.join(timeout=5)
+            still_waiting = thread.is_alive()
+
+        assert not still_waiting, "the warm-up is still waiting out its delay"
+        connect.assert_not_called()
+        conn.cursor.assert_not_called()
+        loader.assert_not_called()
+
+    def test_stop_ends_the_wait_for_a_free_slot(self):
+        w = self._warmer(dsn="dbname=ignored", concurrency=2, wait_max=6)
+        tries = []
+
+        def all_slots_taken():
+            tries.append(1)
+            w.stop()  # the storage is closed while the warmer waits
+            return (False,)
+
+        lock_conn = mock.MagicMock()
+        cursor = lock_conn.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = all_slots_taken
+
+        with mock.patch(
+            "zodb_pgjsonb.cache_warmer.psycopg.connect", return_value=lock_conn
+        ):
+            acquired = w._acquire_slot()
+
+        assert acquired is None
+        assert len(tries) == 2, "the warmer tried the slots again after stop()"
+        lock_conn.close.assert_called_once_with()
+
+    def test_stop_ends_a_warm_up_between_batches(self):
+        shared = _mk_shared_cache()
+        w = CacheWarmer(
+            conn=_FakeConn(top_oids=range(1, 8)),
+            target_count=10,
+            shared_cache=shared,
+            load_current_tid_fn=lambda: 100,
+            batch_size=3,
+        )
+        loaded = []
+
+        def loader(oids):
+            loaded.append(len(oids))
+            w.stop()  # the storage is closed during the first batch
+            return {oid: (b"x", p64(50)) for oid in oids}
+
+        w.warm(loader)
+
+        assert loaded == [3], "the warmer loaded further batches after stop()"
+        assert shared.get(zoid=1, polled_tid=100) == (b"x", p64(50)), (
+            "the batch in flight was dropped"
+        )
+
+
+class TestCacheWarmerErrorPaths:
+    """Error handling that only the warmers of closed storages used to run.
+
+    Until #155 the warmers that earlier tests had left behind woke up later
+    and failed on their closed storage.  That was the only coverage of
+    these branches.
+    """
+
+    def test_warm_up_is_skipped_when_the_admin_connection_fails(self):
+        def closed_storage():
+            raise psycopg.OperationalError("the storage is closed")
+
+        loader = mock.Mock()
+        w = CacheWarmer(
+            conn=closed_storage,
+            target_count=10,
+            shared_cache=_mk_shared_cache(),
+            load_current_tid_fn=lambda: 100,
+        )
+
+        w.warm(loader)
+
+        loader.assert_not_called()
+
+    def test_a_failing_slot_query_counts_as_a_taken_slot(self):
+        lock_conn = mock.MagicMock()
+        cursor = lock_conn.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [RuntimeError("connection lost"), (True,)]
+        w = CacheWarmer(
+            conn=mock.Mock(),
+            target_count=10,
+            shared_cache=_mk_shared_cache(),
+            load_current_tid_fn=lambda: 100,
+            dsn="dbname=ignored",
+            concurrency=2,
+        )
+
+        assert w._try_acquire_slot_once(lock_conn) == 2
+
+
+class TestStorageStopsWarmer:
+    """close() must not leave a warmer behind that connects later (#155)."""
+
+    @staticmethod
+    def _new_warmer_threads(before):
+        return [
+            thread
+            for thread in threading.enumerate()
+            if thread.name == "zodb-cache-warmer" and thread not in before
+        ]
+
+    @pytest.mark.db
+    def test_close_ends_the_warmer_thread(self):
+        clean_db()
+        before = set(threading.enumerate())
+        s = PGJsonbStorage(DSN)  # by default the warmer waits 15 to 45 seconds
+        try:
+            warmers = self._new_warmer_threads(before)
+        finally:
+            s.close()
+
+        assert len(warmers) == 1
+        assert not warmers[0].is_alive(), "close() left the cache warmer running"
+
+    @pytest.mark.db
+    def test_lock_connection_of_the_warmer_has_a_connect_timeout(self, monkeypatch):
+        monkeypatch.delenv("PGCONNECT_TIMEOUT", raising=False)
+        clean_db()
+        real_connect = psycopg.connect
+        seen = []
+
+        def spy_connect(conninfo="", *args, **kwargs):
+            seen.append((threading.current_thread(), conninfo))
+            return real_connect(conninfo, *args, **kwargs)
+
+        monkeypatch.setattr(psycopg, "connect", spy_connect)
+        before = set(threading.enumerate())
+        s = PGJsonbStorage(DSN, cache_warm_delay=0, cache_warm_jitter=0)
+        try:
+            warmers = self._new_warmer_threads(before)
+            for thread in warmers:
+                thread.join(timeout=30)
+        finally:
+            s.close()
+
+        lock_dsns = [dsn for thread, dsn in seen if thread in warmers]
+        assert lock_dsns, "the warmer opened no lock connection"
+        assert all("connect_timeout" in conninfo_to_dict(dsn) for dsn in lock_dsns), (
+            lock_dsns
         )

@@ -28,10 +28,25 @@
   the file gets its final name, and the directory is created again when it
   is gone.
 
+- **Fix: a closed storage no longer opens a connection later (#155).**
+  Every storage starts its cache warmer in a background thread, which by
+  default waits 15 to 45 seconds before it warms. `close()` did not stop
+  that thread, so it still opened its lock connection after the storage was
+  gone. `close()` now stops the warmer: a warm-up that is still waiting ends
+  at once, and a running one ends after the batch it is loading. The lock
+  connection of the warmer now carries the same `connect_timeout` as the
+  startup DDL connections, so an unreachable server no longer holds the
+  warmer for the TCP timeout.
+
 ### Tests
 
 - The regression test for #151 no longer depends on timing. It calls `get()`
   from inside the copy instead of racing a reader thread against it.
+
+- `test_ddl_path_connects_with_connect_timeout` no longer fails at random
+  (#155). It recorded the connections of the whole process, including those
+  of cache warmers that earlier tests had left behind. It now records only
+  the calls of its own thread.
 
 ### Documentation
 

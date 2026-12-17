@@ -13,6 +13,7 @@ import contextlib
 import logging
 import psycopg
 import random
+import threading
 import time
 
 
@@ -89,6 +90,22 @@ class CacheWarmer:
         self._wait_max = wait_max
         self._batch_size = batch_size
         self._batch_pause = batch_pause
+
+        # Set by ``stop()`` when the storage is closed (#155).
+        self._stop = threading.Event()
+
+    def stop(self):
+        """End a warm-up that is waiting or running.
+
+        Called when the storage is closed.  Every wait of the warm-up
+        ends at once, no lock connection is opened any more, and a
+        running warm-up ends after the batch it is loading.
+        """
+        self._stop.set()
+
+    def _pause(self, seconds):
+        """Wait ``seconds``.  Return True when ``stop()`` was called."""
+        return self._stop.wait(seconds)
 
     # ── Recording phase ──────────────────────────────────────────────
 
@@ -231,7 +248,11 @@ class CacheWarmer:
                     self._concurrency,
                     waited,
                 )
-                time.sleep(random.uniform(2.0, 5.0))
+                if self._pause(random.uniform(2.0, 5.0)):
+                    log.info("Cache warmer: stopped while waiting for a slot")
+                    with contextlib.suppress(Exception):
+                        lock_conn.close()
+                    return None
         except Exception:
             log.warning(
                 "Cache warmer: unexpected error in slot acquisition",
@@ -288,7 +309,10 @@ class CacheWarmer:
         # smear lock-arrival times across pods so the cluster doesn't
         # stampede the primary on rolling deploys.
         if self._delay > 0 or self._jitter > 0:
-            time.sleep(self._delay + random.uniform(0, self._jitter))
+            self._pause(self._delay + random.uniform(0, self._jitter))
+        if self._stop.is_set():
+            # The storage was closed before the warm-up began (#155).
+            return
 
         # B2b: try to claim one of N cluster-wide slots.  When
         # concurrency is 0 the semaphore is disabled.
@@ -297,12 +321,14 @@ class CacheWarmer:
         if self._concurrency >= 1:
             acquired = self._acquire_slot()
             if acquired is None:
-                # Already logged inside _acquire_slot (timeout or open failure).
+                # Already logged inside _acquire_slot (timeout, open
+                # failure or stop).
                 return
             lock_conn, slot = acquired
 
         try:
-            self._warm_body(load_multiple_fn)
+            if not self._stop.is_set():
+                self._warm_body(load_multiple_fn)
         finally:
             if lock_conn is not None:
                 self._release_slot(lock_conn, slot)
@@ -375,8 +401,16 @@ class CacheWarmer:
                 ):
                     written += 1
             # Pause only between batches, never after the last.
-            if batch_idx < len(batches) - 1 and self._batch_pause > 0:
-                time.sleep(self._batch_pause)
+            if batch_idx < len(batches) - 1:
+                if self._batch_pause > 0:
+                    self._pause(self._batch_pause)
+                if self._stop.is_set():
+                    log.info(
+                        "Cache warmer: stopped after batch %d/%d",
+                        batch_idx + 1,
+                        len(batches),
+                    )
+                    break
 
         if attempted == 0:
             log.info("Cache warmer: load_multiple returned no objects")
