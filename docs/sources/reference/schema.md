@@ -125,12 +125,12 @@ CREATE TRIGGER trg_notify_commit
 ## JSONB state structure
 
 Object state is stored as a JSONB document in the `state` column of `object_state` (and `object_history`).
-The JSONB is produced by [zodb-json-codec](https://bluedynamics.github.io/zodb-json-codec/)'s `decode_zodb_record_for_pg_json()` function, which converts ZODB pickle data to JSON.
+The JSONB is produced by [zodb-json-codec](https://zodb-json-codec.cloudbrine.org/)'s `decode_zodb_record_for_pg_json()` function, which converts ZODB pickle data to JSON.
 
 The class information (`class_mod`, `class_name`) is stored in separate columns.
 The JSONB contains only the object's instance state.
 
-For the full list of JSON marker keys (`@ref`, `@t`, `@b`, `@pkl`, `@dt`, and others), see the [zodb-json-codec JSON format reference](https://bluedynamics.github.io/zodb-json-codec/reference/json-format.html).
+For the full list of JSON marker keys (`@ref`, `@t`, `@b`, `@pkl`, `@dt`, and others), see the [zodb-json-codec JSON format reference](https://zodb-json-codec.cloudbrine.org/reference/json-format.html).
 
 The only marker specific to zodb-pgjsonb is `@ns` (null-byte sanitization).
 PostgreSQL JSONB cannot store `\u0000` characters.

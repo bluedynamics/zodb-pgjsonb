@@ -31,15 +31,15 @@ pip install zodb-pgjsonb          # or: pip install zodb-pgjsonb[s3]
 
 ## Documentation
 
-Full documentation: **https://bluedynamics.github.io/zodb-pgjsonb/**
+Full documentation: **https://zodb-pgjsonb.cloudbrine.org/**
 
-- [Quickstart (Docker)](https://bluedynamics.github.io/zodb-pgjsonb/tutorials/quickstart-docker.html) -- Plone + PostgreSQL + Garage in 5 minutes
-- [Migration guide](https://bluedynamics.github.io/zodb-pgjsonb/tutorials/migrate-from-filestorage.html) -- migrate from FileStorage or RelStorage
-- [Configuration reference](https://bluedynamics.github.io/zodb-pgjsonb/reference/configuration.html) -- all ZConfig and Python API options
-- [Architecture](https://bluedynamics.github.io/zodb-pgjsonb/explanation/architecture.html) -- design decisions and data flow
-- [Performance benchmarks](https://bluedynamics.github.io/zodb-pgjsonb/explanation/performance.html) -- detailed comparison with RelStorage
-- [SQL query examples](https://bluedynamics.github.io/zodb-pgjsonb/how-to/query-with-sql.html) -- querying ZODB data with SQL
-- [State processor plugins](https://bluedynamics.github.io/zodb-pgjsonb/how-to/write-state-processor.html) -- writing extra columns alongside object state
+- [Quickstart (Docker)](https://zodb-pgjsonb.cloudbrine.org/tutorials/quickstart-docker.html) -- Plone + PostgreSQL + Garage in 5 minutes
+- [Migration guide](https://zodb-pgjsonb.cloudbrine.org/tutorials/migrate-from-filestorage.html) -- migrate from FileStorage or RelStorage
+- [Configuration reference](https://zodb-pgjsonb.cloudbrine.org/reference/configuration.html) -- all ZConfig and Python API options
+- [Architecture](https://zodb-pgjsonb.cloudbrine.org/explanation/architecture.html) -- design decisions and data flow
+- [Performance benchmarks](https://zodb-pgjsonb.cloudbrine.org/explanation/performance.html) -- detailed comparison with RelStorage
+- [SQL query examples](https://zodb-pgjsonb.cloudbrine.org/how-to/query-with-sql.html) -- querying ZODB data with SQL
+- [State processor plugins](https://zodb-pgjsonb.cloudbrine.org/how-to/write-state-processor.html) -- writing extra columns alongside object state
 
 ## Source Code and Contributions
 

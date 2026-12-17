@@ -12,6 +12,10 @@
 - The ecosystem dashboard moved to https://cloudbrine.org/status/.
   The old page redirects there.
 
+- The documentation moved to https://zodb-pgjsonb.cloudbrine.org/.
+  Old addresses redirect there.
+  The pages no longer load fonts or scripts from other servers.
+
 ## 1.19.2
 
 ### Bug fixes

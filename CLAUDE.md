@@ -8,7 +8,7 @@ pickle bytea. Uses [zodb-json-codec](https://github.com/bluedynamics/zodb-json-c
 
 ## Further Reading
 
-- Full documentation: https://bluedynamics.github.io/zodb-pgjsonb/
+- Full documentation: https://zodb-pgjsonb.cloudbrine.org/
 - LLM-optimized context: `docs/sources/llms.txt` (architecture, schema, API, config — all in one file)
 
 ## Build & Test
