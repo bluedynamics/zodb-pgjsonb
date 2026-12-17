@@ -367,7 +367,9 @@ class TestCacheWarmHerdConfig:
             assert w._wait_max == 300
             assert w._batch_size == 500
             assert w._batch_pause == 0.5
-            assert w._dsn == DSN
+            # The DSN of the DDL path: the plain one plus a
+            # connect_timeout, for the lock connection (#155).
+            assert w._dsn == storage._ddl_dsn
         finally:
             storage.close()
 
@@ -400,6 +402,8 @@ class TestCacheWarmHerdConfig:
             assert w._wait_max == 60
             assert w._batch_size == 250
             assert w._batch_pause == 0.25
-            assert w._dsn == DSN
+            # The DSN of the DDL path: the plain one plus a
+            # connect_timeout, for the lock connection (#155).
+            assert w._dsn == storage._ddl_dsn
         finally:
             storage.close()

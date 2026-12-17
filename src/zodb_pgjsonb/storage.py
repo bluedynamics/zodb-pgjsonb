@@ -606,6 +606,7 @@ class PGJsonbStorage(CopyTransactionsMixin, ConflictResolvingStorage, BaseStorag
 
         # Learning cache warmer (#48): pre-load frequently needed objects
         self._warmer = None
+        self._warmer_thread = None
         if cache_warm_pct > 0:
             from zodb_pgjsonb.cache_warmer import CacheWarmer
             from zodb_pgjsonb.cache_warmer import WARM_STATS_DDL
@@ -627,7 +628,10 @@ class PGJsonbStorage(CopyTransactionsMixin, ConflictResolvingStorage, BaseStorag
                 target_count=target,
                 shared_cache=self._shared_cache,
                 load_current_tid_fn=self.current_max_tid,
-                dsn=self._dsn,
+                # The lock connection is opened outside the pool, like
+                # the DDL connections, so it needs the same
+                # ``connect_timeout`` (#155).
+                dsn=self._ddl_dsn,
                 decay=cache_warm_decay,
                 delay=cache_warm_delay,
                 jitter=cache_warm_jitter,
@@ -636,12 +640,13 @@ class PGJsonbStorage(CopyTransactionsMixin, ConflictResolvingStorage, BaseStorag
                 batch_size=cache_warm_batch_size,
                 batch_pause=cache_warm_batch_pause,
             )
-            threading.Thread(
+            self._warmer_thread = threading.Thread(
                 target=self._warmer.warm,
                 args=(self._warm_load_multiple,),
                 daemon=True,
                 name="zodb-cache-warmer",
-            ).start()
+            )
+            self._warmer_thread.start()
             logger.info(
                 "Cache warmer started (target=%d, decay=%.1f, delay=%ds, "
                 "jitter=%ds, concurrency=%d, batch_size=%d, batch_pause=%.2fs)",
@@ -1807,8 +1812,15 @@ class PGJsonbStorage(CopyTransactionsMixin, ConflictResolvingStorage, BaseStorag
 
     def close(self):
         """Close all database connections, pool, and clean up temp dir."""
-        # Flag first so a concurrent admin op cannot resurrect the
-        # connection during shutdown (#103).
+        # Stop the cache warmer while the connections still work, so a
+        # batch in flight ends cleanly and a warm-up that is still
+        # waiting never opens a connection for a closed storage (#155).
+        if self._warmer is not None:
+            self._warmer.stop()
+        if self._warmer_thread is not None:
+            self._warmer_thread.join(timeout=5)
+        # Flag before the connection is closed, so a concurrent admin op
+        # cannot resurrect the connection during shutdown (#103).
         self._closed = True
         if self._conn and not self._conn.closed:
             self._conn.close()

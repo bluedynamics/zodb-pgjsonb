@@ -144,7 +144,9 @@ The constructor connects to PostgreSQL, creates a connection pool, installs the 
   Cleans up S3 blobs for deleted objects.
 
 `close() -> None`
-: Close all database connections, the connection pool, and remove the blob temp directory.
+: Stop the cache warmer, close all database connections and the connection pool, and remove the blob temp directory.
+  A warm-up that is still waiting ends at once.
+  A running warm-up ends after the batch it is loading, and `close()` waits up to five seconds for it.
 
 ### IStorageUndoable methods
 
