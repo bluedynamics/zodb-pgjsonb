@@ -2,6 +2,20 @@
 
 ## unreleased
 
+### Bug fixes
+
+- **Fix: the local blob cache no longer hands out partially written blobs
+  (#151).** `LocalBlobCache.put()` copied the blob straight to its final
+  path, so a concurrent `loadBlob` for the same object and transaction could
+  get the file while it was still being written. ZODB exports, which Zope
+  copy/paste uses, then wrote a blob size smaller than the bytes that
+  followed, and the import failed with `OverflowError: cannot fit 'int' into
+  an index-sized integer` or `ExportError: Truncated export file`. The blob is
+  now written to a temporary file next to its final path and renamed into
+  place, so readers see either no file or the complete one. Setups with S3
+  tiering use the cache from `zodb-s3blobs` instead, which has the same
+  problem and needs its own fix.
+
 ### Documentation
 
 - **Documentation brought to the Plone documentation style.**
