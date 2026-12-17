@@ -38,6 +38,15 @@
   startup DDL connections, so an unreachable server no longer holds the
   warmer for the TCP timeout.
 
+- **Fix: the local blob cache no longer loses a cleanup request (#157).**
+  A request that arrived while the cleanup thread was still alive was
+  dropped, even when that thread had already listed the cache and so could
+  not see the blobs that caused the request. The cache then stayed over
+  `blob-cache-size` until the next request, which comes after another 10 %
+  of `blob-cache-size` has been loaded, and a cache that was only read after
+  that stayed over its limit. The running thread now does one more pass for
+  such a request. Same fix as bluedynamics/zodb-s3blobs#40.
+
 ### Tests
 
 - The regression test for #151 no longer depends on timing. It calls `get()`

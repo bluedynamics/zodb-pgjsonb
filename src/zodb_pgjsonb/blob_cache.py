@@ -56,6 +56,11 @@ class LocalBlobCache:
         self._bytes_loaded = 0
         self._lock = threading.Lock()
         self._checker_thread = None
+        # Both guarded by ``_lock``.  The cleanup thread clears
+        # ``_cleanup_running`` in the same step in which it finds no recorded
+        # request, so a request cannot fall between the two (#157).
+        self._cleanup_running = False
+        self._cleanup_requested = False
         os.makedirs(cache_dir, exist_ok=True, mode=0o700)
 
     def _blob_path(self, oid, tid):
@@ -124,12 +129,30 @@ class LocalBlobCache:
                 self._start_cleanup()
 
     def _start_cleanup(self):
-        """Start the background cleanup thread (call with ``_lock`` held)."""
-        if self._checker_thread is not None and self._checker_thread.is_alive():
+        """Request a cleanup run in the background (call with ``_lock`` held).
+
+        A cleanup that is already running may have listed the cache before
+        this request, so it does one more pass before it ends.
+        """
+        t = self._checker_thread
+        # ``is_alive()`` as well: a thread that died must not block cleanup.
+        if self._cleanup_running and t is not None and t.is_alive():
+            self._cleanup_requested = True
             return
-        t = threading.Thread(target=self._cleanup, daemon=True)
+        self._cleanup_running = True
+        t = threading.Thread(target=self._cleanup_until_idle, daemon=True)
         self._checker_thread = t
         t.start()
+
+    def _cleanup_until_idle(self):
+        """Body of the cleanup thread: clean up until no request is recorded."""
+        while True:
+            self._cleanup()
+            with self._lock:
+                if not self._cleanup_requested:
+                    self._cleanup_running = False
+                    return
+                self._cleanup_requested = False
 
     def _remove_abandoned_partial(self, partial_path, abandoned_before):
         """Remove a ``.partial`` file not written to since ``abandoned_before``.
