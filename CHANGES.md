@@ -9,6 +9,9 @@
   Tutorials and guides were cleaned up along the Diataxis quadrants, and stale facts were corrected (constructor signature, deprecated `cache-local-mb`, DDL lock timeouts, the `zodb-convert` tool name).
   CI now runs the prose check and builds the documentation with `-W`, so warnings fail the build.
 
+- The ecosystem dashboard moved to https://cloudbrine.org/status/.
+  The old page redirects there.
+
 ## 1.19.2
 
 ### Bug fixes

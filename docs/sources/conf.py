@@ -1,12 +1,5 @@
 # Configuration file for the Sphinx documentation builder.
 
-from pathlib import Path
-
-import sys
-
-
-sys.path.insert(0, str(Path(__file__).parent / "_ext"))
-
 # -- Project information -----------------------------------------------------
 
 project = "zodb-pgjsonb"
@@ -21,7 +14,6 @@ extensions = [
     "sphinxcontrib.mermaid",
     "sphinx_design",
     "sphinx_copybutton",
-    "ecosystem_dashboard",
 ]
 
 myst_enable_extensions = [
@@ -105,7 +97,7 @@ html_theme_options = {
     ],
 }
 
-html_extra_path = ["llms.txt"]
+html_extra_path = ["llms.txt", "_redirects"]
 html_static_path = ["_static"]
 html_logo = "_static/logo-web.png"
 html_favicon = "_static/favicon.ico"
