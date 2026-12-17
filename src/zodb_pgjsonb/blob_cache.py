@@ -22,6 +22,7 @@ import contextlib
 import logging
 import os
 import shutil
+import tempfile
 import threading
 
 
@@ -67,10 +68,24 @@ class LocalBlobCache:
             return None
 
     def put(self, oid, tid, source_path):
-        """Copy ``source_path`` into the cache and return its cached path."""
+        """Copy ``source_path`` into the cache and return its cached path.
+
+        The file is written next to its final path and renamed into place,
+        so a concurrent ``get()`` sees either no file or the complete one.
+        The ``.partial`` file is ignored by eviction and size accounting.
+        """
         path = self._blob_path(oid, tid)
-        os.makedirs(os.path.dirname(path), exist_ok=True, mode=0o700)
-        shutil.copy2(source_path, path)
+        directory = os.path.dirname(path)
+        os.makedirs(directory, exist_ok=True, mode=0o700)
+        fd, partial_path = tempfile.mkstemp(dir=directory, suffix=".partial")
+        os.close(fd)
+        try:
+            shutil.copy2(source_path, partial_path)
+            os.replace(partial_path, path)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(partial_path)
+            raise
         self.notify_loaded(os.path.getsize(path))
         return path
 
