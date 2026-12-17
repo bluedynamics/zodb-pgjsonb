@@ -12,9 +12,26 @@
   followed, and the import failed with `OverflowError: cannot fit 'int' into
   an index-sized integer` or `ExportError: Truncated export file`. The blob is
   now written to a temporary file next to its final path and renamed into
-  place, so readers see either no file or the complete one. Setups with S3
-  tiering use the cache from `zodb-s3blobs` instead, which has the same
-  problem and needs its own fix.
+  place, so readers see either no file or the complete one. This also holds
+  when a worker is killed while it copies: its truncated file used to be
+  served as complete by the next process on the same cache directory. The
+  temporary file such a worker leaves behind is removed by the cache cleanup
+  once nothing has written to it for an hour. Setups with S3 tiering use the
+  cache from `zodb-s3blobs` instead, which has the same problem
+  (bluedynamics/zodb-s3blobs#36).
+
+- **Fix: `loadBlob` no longer fails when the cache cleanup runs at the same
+  moment (#154).** `LocalBlobCache.put()` read the size of the new entry from
+  its final path, and a cleanup that was already running could evict the
+  entry first. The cleanup could also remove the directory that `put()` had
+  just created. Both raised `FileNotFoundError`. The size is now read before
+  the file gets its final name, and the directory is created again when it
+  is gone.
+
+### Tests
+
+- The regression test for #151 no longer depends on timing. It calls `get()`
+  from inside the copy instead of racing a reader thread against it.
 
 ### Documentation
 
