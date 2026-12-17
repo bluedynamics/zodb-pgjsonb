@@ -7,7 +7,9 @@ myst:
     "keywords": "ZODB, PostgreSQL, JSONB, Plone, zodb-pgjsonb"
 ---
 
-# zodb-pgjsonb
+# Cloudbrine Database
+
+`zodb-pgjsonb` is part of [Cloudbrine](https://cloudbrine.org/).
 
 <!-- diataxis: landing -->
 
@@ -88,7 +90,6 @@ caption: Documentation
 titlesonly: true
 hidden: true
 ---
-ecosystem
 tutorials/index
 how-to/index
 reference/index

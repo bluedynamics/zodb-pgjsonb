@@ -9,6 +9,16 @@
   Tutorials and guides were cleaned up along the Diataxis quadrants, and stale facts were corrected (constructor signature, deprecated `cache-local-mb`, DDL lock timeouts, the `zodb-convert` tool name).
   CI now runs the prose check and builds the documentation with `-W`, so warnings fail the build.
 
+- The ecosystem dashboard moved to https://cloudbrine.org/status/.
+  The old page redirects there.
+
+- The documentation moved to https://zodb-pgjsonb.cloudbrine.org/.
+  Old addresses redirect there.
+  The pages no longer load fonts or scripts from other servers.
+
+- The documentation, the README and the package description carry the product name Cloudbrine Database.
+  The package name stays `zodb-pgjsonb`.
+
 ## 1.19.2
 
 ### Bug fixes

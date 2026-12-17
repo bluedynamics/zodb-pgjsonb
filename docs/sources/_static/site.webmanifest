@@ -2,7 +2,7 @@
     "name": "zodb-pgjsonb",
     "short_name": "pgjsonb",
     "description": "ZODB storage adapter for PostgreSQL using JSONB, powered by zodb-json-codec.",
-    "start_url": "/zodb-pgjsonb/",
+    "start_url": "/",
     "display": "browser",
     "background_color": "#1a1a2e",
     "theme_color": "#06b6d4",

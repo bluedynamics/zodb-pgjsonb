@@ -1,7 +1,7 @@
 # Benchmarks
 
 Reproducible performance benchmarks for zodb-pgjsonb, and the source of the
-numbers in the [Performance characteristics](https://bluedynamics.github.io/zodb-pgjsonb/explanation/performance.html)
+numbers in the [Performance characteristics](https://zodb-pgjsonb.cloudbrine.org/explanation/performance.html)
 documentation.
 
 Two harnesses live here:
