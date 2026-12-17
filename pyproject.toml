@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "zodb-pgjsonb"
 dynamic = ["version"]
-description = "ZODB storage adapter using PostgreSQL JSONB with zodb-json-codec transcoding"
+description = "Cloudbrine Database: ZODB storage adapter using PostgreSQL JSONB with zodb-json-codec transcoding"
 readme = "README.md"
 license = "ZPL-2.1"
 requires-python = ">=3.12"

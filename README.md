@@ -1,5 +1,7 @@
 # zodb-pgjsonb
 
+**Cloudbrine Database**, part of [Cloudbrine](https://cloudbrine.org/)
+
 ZODB storage adapter for PostgreSQL using JSONB, powered by [zodb-json-codec](https://github.com/bluedynamics/zodb-json-codec).
 
 `zodb-pgjsonb` stores object state as **queryable JSONB** instead of opaque pickle bytea.
