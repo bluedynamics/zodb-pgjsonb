@@ -74,6 +74,8 @@
 - The documentation, the README and the package description carry the product name Cloudbrine Database.
   The package name stays `zodb-pgjsonb`.
 
+- The sdist no longer ships the vendored Mermaid and font files of the documentation.
+
 ## 1.19.2
 
 ### Bug fixes
