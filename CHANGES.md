@@ -47,6 +47,19 @@
   that stayed over its limit. The running thread now does one more pass for
   such a request. Same fix as bluedynamics/zodb-s3blobs#40.
 
+### New features
+
+- **New script `repair_pytz_utc.py` for Plone sites (#160).**
+  zodb-json-codec before 1.8.0 stored `pytz.utc` like
+  `datetime.timezone.utc`, so recurring events could not be reindexed and
+  `Datetime` fields could not be changed through the REST API
+  (bluedynamics/zodb-json-codec#67). New codecs keep `pytz.utc`, but rows
+  written before stay as they are. The script restores it in the `Datetime`
+  fields of Dexterity content, or in those you name, without a catalog
+  rebuild. See the how-to guide
+  "How to repair UTC datetimes in Plone content". It needs zodb-json-codec
+  1.8.0 or newer.
+
 ### Tests
 
 - The regression test for #151 no longer depends on timing. It calls `get()`
