@@ -46,6 +46,7 @@ test = [
     "testcontainers[postgres]",
     "moto[s3]>=4.0",
     "zope.testing",
+    "pytz",
 ]
 bench = [
     "relstorage>=4.0",
