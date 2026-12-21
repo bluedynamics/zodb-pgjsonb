@@ -170,7 +170,7 @@ It does not read them from ZConfig.
 | Package | Purpose |
 |---|---|
 | `ZODB>=5.8` | ZODB framework. |
-| `zodb-json-codec>=1.6.1` | Rust/PyO3 pickle-to-JSON transcoder. |
+| `zodb-json-codec>=1.8.0` | Rust/PyO3 pickle-to-JSON transcoder. |
 | `psycopg[binary,pool]>=3.1` | PostgreSQL adapter with connection pooling. |
 | `zope.interface` | Interface declarations. |
 | `transaction` | Transaction management. |

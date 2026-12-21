@@ -4,6 +4,15 @@
 
 ### Bug fixes
 
+- **Require `zodb-json-codec>=1.8.0` (#160).** Earlier codec versions stored
+  `pytz.utc` like `datetime.timezone.utc`, so such values loaded back as
+  `datetime.timezone.utc`. In Plone this broke recurring events and editing
+  the start or end of an event through the REST API. From 1.8.0 on, a stored
+  `pytz.utc` loads back as `pytz.utc`. Values that were stored before keep
+  `datetime.timezone.utc`; #160 tracks a repair for them. 1.8.0 also keeps an
+  application dict that holds a `@dt` key next to other keys as a dict; 1.7.0
+  loaded it as a datetime and dropped the other keys.
+
 - **Fix: the local blob cache no longer hands out partially written blobs
   (#151).** `LocalBlobCache.put()` copied the blob straight to its final
   path, so a concurrent `loadBlob` for the same object and transaction could
